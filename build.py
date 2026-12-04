@@ -17,7 +17,7 @@ CONTENT_DIR = ROOT / "content" / "reviews"
 STATIC_DIR = ROOT / "static"
 DIST_DIR = ROOT / "dist"
 
-SITE_NAME = "BLOG CINEMA"
+SITE_NAME = "BLOG CINEMA 67 AURA"
 SITE_TAGLINE = "Appunti di visione: analisi critica da una parte, quello che resta addosso dall'altra."
 
 
