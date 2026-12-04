@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Generatore statico per BLOG CINEMA (Zine Brutalista).
-Legge i file Markdown in content/reviews/ e genera il sito in dist/.
-Nessuna dipendenza esterna richiesta (solo Python standard library).
+Legge le recensioni in content/reviews/ e le saghe in content/sagas/,
+poi genera il sito statico in dist/.
 """
 
 from __future__ import annotations
@@ -14,11 +14,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 CONTENT_DIR = ROOT / "content" / "reviews"
+SAGAS_DIR = ROOT / "content" / "sagas"
 STATIC_DIR = ROOT / "static"
 DIST_DIR = ROOT / "dist"
 
-SITE_NAME = "BLOG CINEMA 67 AURA"
-SITE_TAGLINE = "Appunti di visione: analisi critica da una parte, quello che resta addosso dall'altra."
+SITE_NAME = "BLOG CINEMA"
+SITE_TAGLINE = "Analisi critica da una parte, quello che resta addosso dall'altra."
+CATEGORIES = ["Nuove Uscite", "Cult", "Riscoperte"]
+
+
+def slugify(text: str) -> str:
+    """Converte un nome in slug URL-safe."""
+    cleaned = re.sub(r"[^a-z0-9]+", "-", text.strip().lower())
+    return cleaned.strip("-")
 
 
 def parse_frontmatter(raw: str) -> tuple[dict[str, str], str]:
@@ -78,7 +86,6 @@ def md_to_html(text: str) -> str:
         joined = " ".join(clean_lines)
         escaped = html.escape(joined)
 
-        # Inline formatting: **bold** e *italic*
         escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
         escaped = re.sub(r"\*(.+?)\*", r"<em>\1</em>", escaped)
 
@@ -102,7 +109,7 @@ def format_rating(value: float) -> str:
 
 
 def render_stars(rating: float, large: bool = False) -> str:
-    """Genera 10 stelle SVG con riempimento preciso al quarto (0.25, 0.50, 0.75, 1.00)."""
+    """Genera 10 stelle SVG con riempimento preciso al quarto."""
     stars_svg: list[str] = []
     star_path = (
         "M12 1.8l2.95 6.08 6.7.97-4.85 4.72 1.15 6.68L12 17.1l-5.95 3.15 "
@@ -169,6 +176,7 @@ def layout(
     nav_items = [
         ("index", f"{base_prefix}index.html", "Indice"),
         ("archivio", f"{base_prefix}archivio.html", "Archivio"),
+        ("saghe", f"{base_prefix}saghe.html", "Saghe"),
         ("temi", f"{base_prefix}temi.html", "Percorsi Tematici"),
         ("metodo", f"{base_prefix}metodo.html", "Metodo di Voto"),
     ]
@@ -192,10 +200,6 @@ def layout(
   {svg_defs()}
   <div class="container">
     <header class="site-header">
-      <div class="header-top">
-        <span>EDIZIONE INDIPENDENTE // ARCHIVIO PERSONALE</span>
-        <span>{total_reviews} SCHEDE IN CATALOGO</span>
-      </div>
       <div class="masthead">
         <a href="{base_prefix}index.html"><h1 class="brand-title">{SITE_NAME}</h1></a>
         <p class="brand-tagline">{SITE_TAGLINE}</p>
@@ -210,14 +214,23 @@ def layout(
     </main>
 
     <footer class="site-footer">
-      <span>{SITE_NAME} — SCALA A 10 STELLE IN QUARTI (0.25)</span>
-      <span>GENERATO DA MARKDOWN LOCALE</span>
+      <span>{SITE_NAME}</span>
+      <span>{total_reviews} recensioni in archivio</span>
     </footer>
   </div>
   <script src="{base_prefix}app.js"></script>
 </body>
 </html>
 """
+
+
+def normalize_category(raw_cat: str) -> str:
+    """Normalizza la categoria verso una delle 3 ufficiali se corrisponde."""
+    lower = raw_cat.strip().lower()
+    for cat in CATEGORIES:
+        if cat.lower() == lower:
+            return cat
+    return raw_cat.strip() or "Nuove Uscite"
 
 
 def load_reviews() -> list[dict]:
@@ -236,11 +249,14 @@ def load_reviews() -> list[dict]:
         except ValueError:
             rating = 0.0
 
-        themes = [
-            t.strip()
-            for t in meta.get("themes", "").split(",")
-            if t.strip()
-        ]
+        themes = [t.strip() for t in meta.get("themes", "").split(",") if t.strip()]
+
+        saga_raw = meta.get("saga", "").strip()
+        saga_slug = slugify(saga_raw) if saga_raw else ""
+        try:
+            saga_order = int(meta.get("saga_order", "999"))
+        except ValueError:
+            saga_order = 999
 
         first_classic = classic_md.split("\n\n")[0].replace("\n", " ").strip()
         first_emotional = emotional_md.split("\n\n")[0].replace("\n", " ").strip()
@@ -255,8 +271,11 @@ def load_reviews() -> list[dict]:
                 "duration": meta.get("duration", "—"),
                 "country": meta.get("country", "—"),
                 "rating": rating,
-                "category": meta.get("category", "Archivio"),
+                "category": normalize_category(meta.get("category", "Nuove Uscite")),
                 "themes": themes,
+                "saga_name": saga_raw,
+                "saga_slug": saga_slug,
+                "saga_order": saga_order,
                 "where_to_watch": meta.get("where_to_watch", "—"),
                 "date": meta.get("date", "2026-01-01"),
                 "verdict": meta.get("verdict", ""),
@@ -275,6 +294,66 @@ def load_reviews() -> list[dict]:
     return reviews
 
 
+def load_sagas(reviews: list[dict]) -> dict[str, dict]:
+    """Aggrega automaticamente le recensioni per saga e carica eventuali testi da content/sagas/*.md."""
+    sagas: dict[str, dict] = {}
+
+    # 1. Raggruppa i film che dichiarano una saga nel frontmatter
+    for rev in reviews:
+        s_slug = rev["saga_slug"]
+        if not s_slug:
+            continue
+        if s_slug not in sagas:
+            sagas[s_slug] = {
+                "slug": s_slug,
+                "title": rev["saga_name"].replace("-", " ").title()
+                if "-" in rev["saga_name"] and rev["saga_name"].islower()
+                else rev["saga_name"],
+                "verdict": "",
+                "body_html": "",
+                "films": [],
+            }
+        sagas[s_slug]["films"].append(rev)
+
+    # 2. Arricchisce con i file dedicati in content/sagas/<slug>.md (se presenti)
+    if SAGAS_DIR.exists():
+        for md_file in sorted(SAGAS_DIR.glob("*.md")):
+            s_slug = slugify(md_file.stem)
+            raw = md_file.read_text(encoding="utf-8")
+            meta, body = parse_frontmatter(raw)
+            entry = sagas.setdefault(
+                s_slug,
+                {
+                    "slug": s_slug,
+                    "title": md_file.stem,
+                    "verdict": "",
+                    "body_html": "",
+                    "films": [],
+                },
+            )
+            if meta.get("title"):
+                entry["title"] = meta["title"]
+            if meta.get("verdict"):
+                entry["verdict"] = meta["verdict"]
+            if body.strip():
+                entry["body_html"] = md_to_html(body)
+
+    # 3. Ordina i film per saga_order e calcola voto medio aggregato
+    for s_slug, saga in sagas.items():
+        saga["films"].sort(key=lambda f: (f["saga_order"], f["year"], f["title"]))
+        if saga["films"]:
+            avg = sum(f["rating"] for f in saga["films"]) / len(saga["films"])
+            saga["avg_rating"] = snap_quarter(avg)
+        else:
+            saga["avg_rating"] = 0.0
+
+        # Aggiorna il nome visualizzato sui singoli film se definito nel file saga
+        for f in saga["films"]:
+            f["saga_title"] = saga["title"]
+
+    return sagas
+
+
 def build_index(reviews: list[dict]) -> str:
     """Costruisce la home page."""
     if not reviews:
@@ -287,10 +366,15 @@ def build_index(reviews: list[dict]) -> str:
 
     feat = reviews[0]
     themes_html = "".join(f'<span class="tag">{html.escape(t)}</span>' for t in feat["themes"])
+    saga_tag = (
+        f'<a class="tag" href="saghe/{feat["saga_slug"]}.html">Saga: {html.escape(feat.get("saga_title", feat["saga_name"]))}</a>'
+        if feat["saga_slug"]
+        else ""
+    )
 
     featured_html = f"""
 <div class="section-bar">
-  <span>ULTIMA RECENSIONE // {feat["catalog_id"]}</span>
+  <span>ULTIMA RECENSIONE</span>
   <span>{html.escape(feat["date"])}</span>
 </div>
 <section class="featured">
@@ -298,6 +382,7 @@ def build_index(reviews: list[dict]) -> str:
     <div>
       <div class="meta-line">
         <span class="tag tag--accent">{html.escape(feat["category"])}</span>
+        {saga_tag}
         {themes_html}
       </div>
       <h2 class="featured-title"><a href="recensioni/{feat["slug"]}.html">{html.escape(feat["title"])}</a></h2>
@@ -311,11 +396,11 @@ def build_index(reviews: list[dict]) -> str:
   </div>
   <div class="featured-right">
     <div class="excerpt-block">
-      <h3>01 / Analisi classica</h3>
+      <h3>Analisi Classica</h3>
       <p>{html.escape(feat["excerpt_classic"])}</p>
     </div>
     <div class="excerpt-block">
-      <h3>02 / Cosa resta (lettura emotiva)</h3>
+      <h3>Cosa resta</h3>
       <p>{html.escape(feat["excerpt_emotional"])}</p>
     </div>
     <div class="meta-line">
@@ -348,8 +433,8 @@ def build_index(reviews: list[dict]) -> str:
     <span>ID</span>
     <span>Film & Verdetto</span>
     <span>Regia / Anno</span>
-    <span>Sezione</span>
-    <span>Voto (10★)</span>
+    <span>Categoria</span>
+    <span>Voto</span>
   </div>
   {"".join(rows_html)}
 </div>
@@ -379,9 +464,20 @@ def build_review_page(rev: dict, reviews: list[dict]) -> str:
         else ""
     )
 
+    saga_banner = ""
+    if rev["saga_slug"]:
+        saga_label = rev.get("saga_title", rev["saga_name"])
+        ep_label = f' · Capitolo {rev["saga_order"]}' if rev["saga_order"] < 999 else ""
+        saga_banner = f"""
+<div class="saga-banner">
+  <span class="saga-banner-title">FA PARTE DELLA SAGA: {html.escape(saga_label)}{ep_label}</span>
+  <a class="btn btn--ghost" href="../saghe/{rev["saga_slug"]}.html">Vai alla saga completa →</a>
+</div>
+"""
+
     body = f"""
 <div class="section-bar">
-  <span>SCHEDA {rev["catalog_id"]} // {html.escape(rev["category"])}</span>
+  <span>{html.escape(rev["category"])}</span>
   <a href="../index.html">← TORNA ALL'INDICE</a>
 </div>
 
@@ -393,6 +489,8 @@ def build_review_page(rev: dict, reviews: list[dict]) -> str:
   <h1 class="review-hero-title">{html.escape(rev["title"])}</h1>
   <p class="featured-director">{html.escape(rev["director"])} ({html.escape(rev["year"])}){orig_line}</p>
 </section>
+
+{saga_banner}
 
 <section class="review-specs">
   <div class="spec-cell">
@@ -422,7 +520,6 @@ def build_review_page(rev: dict, reviews: list[dict]) -> str:
   <article class="register-block register-block--classic">
     <div class="register-header">
       <h2>Analisi Classica</h2>
-      <span class="register-num">01 / FORMA &amp; SCRITTURA</span>
     </div>
     <div class="prose">
       {rev["classic_html"]}
@@ -432,7 +529,6 @@ def build_review_page(rev: dict, reviews: list[dict]) -> str:
   <article class="register-block register-block--emotional">
     <div class="register-header">
       <h2>Cosa resta</h2>
-      <span class="register-num">02 / LETTURA EMOTIVA</span>
     </div>
     {emotional_body}
   </article>
@@ -442,15 +538,14 @@ def build_review_page(rev: dict, reviews: list[dict]) -> str:
 
 
 def build_archive(reviews: list[dict]) -> str:
-    """Costruisce la pagina archivio con filtri client-side."""
-    categories = sorted({r["category"] for r in reviews})
+    """Costruisce la pagina archivio con le 3 categorie ufficiali e filtri client-side."""
     cat_options = "\n".join(
-        f'<option value="{html.escape(c)}">{html.escape(c)}</option>' for c in categories
+        f'<option value="{html.escape(c)}">{html.escape(c)}</option>' for c in CATEGORIES
     )
 
     rows_html = []
     for r in reviews:
-        search_blob = f'{r["title"]} {r["director"]} {" ".join(r["themes"])} {r["year"]}'
+        search_blob = f'{r["title"]} {r["director"]} {" ".join(r["themes"])} {r["year"]} {r.get("saga_title", "")}'
         rows_html.append(
             f'<a class="review-row" href="recensioni/{r["slug"]}.html" '
             f'data-review-row data-category="{html.escape(r["category"])}" '
@@ -477,7 +572,7 @@ def build_archive(reviews: list[dict]) -> str:
     <input id="filter-search" type="search" placeholder="Titolo, regista, tema…" />
   </div>
   <div class="filter-group">
-    <label for="filter-category">Sezione</label>
+    <label for="filter-category">Categoria</label>
     <select id="filter-category">
       <option value="all">Tutte</option>
       {cat_options}
@@ -509,6 +604,126 @@ def build_archive(reviews: list[dict]) -> str:
 </div>
 """
     return layout("Archivio", content, "archivio", len(reviews))
+
+
+def build_sagas_index(sagas: dict[str, dict], reviews: list[dict]) -> str:
+    """Costruisce la pagina indice delle Saghe."""
+    if not sagas:
+        content = """
+<div class="section-bar">
+  <span>SAGHE</span>
+  <span>0 SAGHE</span>
+</div>
+<div class="page-content">
+  <h1>Nessuna saga ancora presente</h1>
+  <p>Aggiungi <code>saga: nome-saga</code> nel frontmatter delle recensioni per raggrupparle qui.</p>
+</div>
+"""
+        return layout("Saghe", content, "saghe", len(reviews))
+
+    cards = []
+    for s_slug in sorted(sagas.keys(), key=lambda k: sagas[k]["title"]):
+        saga = sagas[s_slug]
+        count = len(saga["films"])
+        verdict_html = (
+            f'<div class="verdict-box">{html.escape(saga["verdict"])}</div>'
+            if saga["verdict"]
+            else ""
+        )
+        cards.append(
+            f'<article class="saga-card">'
+            f'<div>'
+            f'<span class="tag tag--accent">{count} FILM IN SAGA</span>'
+            f'<h2><a href="saghe/{s_slug}.html">{html.escape(saga["title"])}</a></h2>'
+            f'</div>'
+            f'{render_stars(saga["avg_rating"])}'
+            f'{verdict_html}'
+            f'<a class="btn" href="saghe/{s_slug}.html">Apri saga completa →</a>'
+            f"</article>"
+        )
+
+    content = f"""
+<div class="section-bar">
+  <span>SAGHE COMPLETE</span>
+  <span>{len(sagas)} SAGHE</span>
+</div>
+<div class="sagas-grid">
+  {"".join(cards)}
+</div>
+"""
+    return layout("Saghe", content, "saghe", len(reviews))
+
+
+def build_saga_page(saga: dict, reviews: list[dict]) -> str:
+    """Costruisce la pagina aggregata della singola saga con commento generale e lista capitoli."""
+    verdict_html = (
+        f'<div class="verdict-box">{html.escape(saga["verdict"])}</div>'
+        if saga["verdict"]
+        else ""
+    )
+
+    comment_html = (
+        f'<section class="saga-comment">'
+        f'<h2>Commento generale sulla saga</h2>'
+        f'<div class="prose">{saga["body_html"]}</div>'
+        f"</section>"
+        if saga["body_html"]
+        else ""
+    )
+
+    rows_html = []
+    for idx, r in enumerate(saga["films"], start=1):
+        ep_num = f'#{r["saga_order"]}' if r["saga_order"] < 999 else f"#{idx}"
+        rows_html.append(
+            f'<a class="review-row" href="../recensioni/{r["slug"]}.html">'
+            f'<span class="row-id">{ep_num}</span>'
+            f'<div><div class="row-title">{html.escape(r["title"])}</div>'
+            f'<div class="row-sub">{html.escape(r["verdict"])}</div></div>'
+            f'<span class="row-sub">{html.escape(r["director"])} · {html.escape(r["year"])}</span>'
+            f'<span><span class="tag">{html.escape(r["category"])}</span></span>'
+            f'<span>{render_stars(r["rating"])}</span>'
+            f"</a>"
+        )
+
+    content = f"""
+<div class="section-bar">
+  <span>SAGA // {len(saga["films"])} CAPITOLI</span>
+  <a href="../saghe.html">← TUTTE LE SAGHE</a>
+</div>
+
+<section class="review-hero">
+  <div class="meta-line">
+    <span class="tag tag--accent">SAGA COMPLETA</span>
+  </div>
+  <h1 class="review-hero-title">{html.escape(saga["title"])}</h1>
+</section>
+
+<section class="review-rating-bar">
+  <div>
+    <span class="spec-label">Media aggregata saga</span>
+    {render_stars(saga["avg_rating"], large=True)}
+  </div>
+  {verdict_html}
+</section>
+
+{comment_html}
+
+<div class="section-bar">
+  <span>RECENSIONI SINGOLE DELLA SAGA</span>
+  <span>{len(saga["films"])} FILM</span>
+</div>
+<div class="review-list">
+  <div class="review-row review-row--head">
+    <span>Cap.</span>
+    <span>Film &amp; Verdetto</span>
+    <span>Regia / Anno</span>
+    <span>Categoria</span>
+    <span>Voto</span>
+  </div>
+  {"".join(rows_html)}
+</div>
+"""
+    return layout(saga["title"], content, "saghe", len(reviews), base_prefix="../")
 
 
 def build_themes(reviews: list[dict]) -> str:
@@ -545,11 +760,10 @@ def build_themes(reviews: list[dict]) -> str:
 
 
 def build_method(reviews: list[dict]) -> str:
-    """Pagina metodo di voto a 10 stelle divise in quarti + struttura doppio registro."""
+    """Pagina metodo di voto."""
     content = """
 <div class="section-bar">
   <span>MANIFESTO &amp; SCALA DI VALUTAZIONE</span>
-  <span>SISTEMA 10 ★ / 0.25</span>
 </div>
 <div class="page-content">
   <h1>Come leggo i film e come voto</h1>
@@ -558,8 +772,8 @@ def build_method(reviews: list[dict]) -> str:
     non è mai un atto solo tecnico né solo emotivo.
   </p>
   <p>
-    Nella sezione <strong>01 / Analisi Classica</strong> valuto regia, scrittura, ritmo, messa in scena
-    e recitazione. Nella sezione <strong>02 / Cosa resta</strong> tolgo la distanza critica e racconto
+    Nella sezione <strong>Analisi Classica</strong> valuto regia, scrittura, ritmo, messa in scena
+    e recitazione. Nella sezione <strong>Cosa resta</strong> tolgo la distanza critica e racconto
     il significato personale che attribuisco al film e perché mi ha lasciato qualcosa.
   </p>
 
@@ -594,16 +808,18 @@ def build() -> None:
     if DIST_DIR.exists():
         shutil.rmtree(DIST_DIR)
     (DIST_DIR / "recensioni").mkdir(parents=True, exist_ok=True)
+    (DIST_DIR / "saghe").mkdir(parents=True, exist_ok=True)
 
-    # Copia statici
     for asset in STATIC_DIR.iterdir():
         if asset.is_file():
             shutil.copy2(asset, DIST_DIR / asset.name)
 
     reviews = load_reviews()
+    sagas = load_sagas(reviews)
 
     (DIST_DIR / "index.html").write_text(build_index(reviews), encoding="utf-8")
     (DIST_DIR / "archivio.html").write_text(build_archive(reviews), encoding="utf-8")
+    (DIST_DIR / "saghe.html").write_text(build_sagas_index(sagas, reviews), encoding="utf-8")
     (DIST_DIR / "temi.html").write_text(build_themes(reviews), encoding="utf-8")
     (DIST_DIR / "metodo.html").write_text(build_method(reviews), encoding="utf-8")
 
@@ -611,7 +827,11 @@ def build() -> None:
         out_path = DIST_DIR / "recensioni" / f'{rev["slug"]}.html'
         out_path.write_text(build_review_page(rev, reviews), encoding="utf-8")
 
-    print(f"Generato BLOG CINEMA in {DIST_DIR} ({len(reviews)} recensioni).")
+    for s_slug, saga in sagas.items():
+        out_path = DIST_DIR / "saghe" / f"{s_slug}.html"
+        out_path.write_text(build_saga_page(saga, reviews), encoding="utf-8")
+
+    print(f"Generato BLOG CINEMA in {DIST_DIR} ({len(reviews)} recensioni, {len(sagas)} saghe).")
 
 
 if __name__ == "__main__":

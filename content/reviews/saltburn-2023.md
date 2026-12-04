@@ -6,7 +6,7 @@ year: 2023
 duration: 131 min
 country: Regno Unito / USA
 rating: 5.25
-category: Uscite
+category: Cult
 themes: Identità, Potere
 where_to_watch: Prime Video
 date: 2026-11-28

@@ -6,7 +6,7 @@ year: 2023
 duration: 106 min
 country: USA / Corea del Sud
 rating: 6.75
-category: Uscite
+category: Nuove Uscite
 themes: Memoria, Identità, Tempo
 where_to_watch: Prime Video / Noleggio
 date: 2026-12-01
