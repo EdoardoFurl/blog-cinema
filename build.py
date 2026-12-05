@@ -22,6 +22,33 @@ SITE_NAME = "BLOG CINEMA"
 SITE_TAGLINE = "Analisi critica da una parte, quello che resta addosso dall'altra."
 CATEGORIES = ["Nuove Uscite", "Cult", "Riscoperte"]
 
+# Commenti (Cusdis): imposta ENABLE_COMMENTS = True e inserisci il tuo App ID quando vuoi attivarli
+ENABLE_COMMENTS = False
+CUSDIS_APP_ID = "INSERISCI_QUI_IL_TUO_APP_ID"
+CUSDIS_HOST = "https://cusdis.com"
+
+
+def render_comments(page_id: str, page_title: str) -> str:
+    """Restituisce il blocco commenti Cusdis solo quando ENABLE_COMMENTS è True."""
+    if not ENABLE_COMMENTS or not CUSDIS_APP_ID or CUSDIS_APP_ID.startswith("INSERISCI_"):
+        return ""
+    safe_id = html.escape(page_id)
+    safe_title = html.escape(page_title)
+    return f"""
+<section class="comments-section" aria-label="Commenti">
+  <div class="comments-header">
+    <h2>Commenti</h2>
+  </div>
+  <div id="cusdis_thread"
+    data-host="{CUSDIS_HOST}"
+    data-app-id="{html.escape(CUSDIS_APP_ID)}"
+    data-page-id="{safe_id}"
+    data-page-title="{safe_title}">
+  </div>
+  <script async defer src="{CUSDIS_HOST}/js/cusdis.es.js"></script>
+</section>
+"""
+
 
 def slugify(text: str) -> str:
     """Converte un nome in slug URL-safe."""
@@ -533,6 +560,7 @@ def build_review_page(rev: dict, reviews: list[dict]) -> str:
     {emotional_body}
   </article>
 </section>
+{render_comments(f'review-{rev["slug"]}', rev["title"])}
 """
     return layout(rev["title"], body, "index", len(reviews), base_prefix="../")
 
@@ -722,6 +750,7 @@ def build_saga_page(saga: dict, reviews: list[dict]) -> str:
   </div>
   {"".join(rows_html)}
 </div>
+{render_comments(f'saga-{saga["slug"]}', saga["title"])}
 """
     return layout(saga["title"], content, "saghe", len(reviews), base_prefix="../")
 

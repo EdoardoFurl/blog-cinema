@@ -658,6 +658,27 @@ main {
   border-bottom: 2px solid var(--border);
 }
 
+/* Commenti (Cusdis) */
+.comments-section {
+  padding: 2rem 1.5rem;
+  border-top: 2px solid var(--border);
+  background: var(--surface);
+}
+
+.comments-header {
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 2px solid var(--border);
+}
+
+.comments-header h2 {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 /* Footer */
 .site-footer {
   border-top: 2px solid var(--border);
