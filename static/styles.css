@@ -679,6 +679,183 @@ main {
   letter-spacing: 0.08em;
 }
 
+/* Sub-navigation (es. sotto-pagine Cinema) */
+.subnav {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.subnav a {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.6rem 1.1rem;
+  border-right: 1px solid var(--border);
+}
+
+.subnav a:hover,
+.subnav a.active {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+/* Landing Page */
+.landing-intro {
+  padding: 2.25rem 1.5rem;
+  border-bottom: 2px solid var(--border);
+  background: var(--surface);
+}
+
+.landing-intro h2 {
+  margin: 0 0 0.65rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.landing-intro p {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 1.05rem;
+  color: var(--ink-muted);
+}
+
+.landing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.landing-card {
+  padding: 2rem 1.5rem;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.landing-card:nth-child(even) {
+  border-right: none;
+  background: var(--bg);
+}
+
+.landing-card h3 {
+  margin: 0.4rem 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+  line-height: 1;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+}
+
+.landing-card p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.98rem;
+}
+
+/* Cene con Delitto - Anteprima copione */
+.preview-box {
+  border: 2px solid var(--border);
+  background: var(--surface);
+  margin-top: 1.5rem;
+}
+
+.preview-box-head {
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.preview-box-body {
+  padding: 1.75rem 1.5rem;
+  max-width: 78ch;
+}
+
+.preview-box-body h3 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  text-transform: uppercase;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.preview-box-body h3:first-child {
+  margin-top: 0;
+}
+
+.preview-box-gate {
+  padding: 1.5rem;
+  border-top: 2px dashed var(--border);
+  background: var(--surface-alt);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.pdf-embed {
+  width: 100%;
+  height: 620px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  display: block;
+}
+
+/* Contatti */
+.contact-box {
+  border: 2px solid var(--border);
+  background: var(--surface);
+  padding: 1.75rem 1.5rem;
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--surface-alt);
+}
+
+.contact-row:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+/* Responsive additions */
+@media (max-width: 900px) {
+  .landing-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-card {
+    border-right: none;
+  }
+}
+
 /* Footer */
 .site-footer {
   border-top: 2px solid var(--border);

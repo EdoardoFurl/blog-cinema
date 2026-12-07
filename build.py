@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Generatore statico per BLOG CINEMA (Zine Brutalista).
-Legge le recensioni in content/reviews/ e le saghe in content/sagas/,
-poi genera il sito statico in dist/.
+Generatore statico per il sito personale di Edoardo Furlan.
+Sezioni: Landing Page, Cinema (recensioni, archivio, saghe, temi, metodo),
+Cene con Delitto, Libri, Contatti.
 """
 
 from __future__ import annotations
@@ -15,12 +15,18 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 CONTENT_DIR = ROOT / "content" / "reviews"
 SAGAS_DIR = ROOT / "content" / "sagas"
+BOOKS_DIR = ROOT / "content" / "books"
+DINNERS_DIR = ROOT / "content" / "dinners"
 STATIC_DIR = ROOT / "static"
 DIST_DIR = ROOT / "dist"
 
-SITE_NAME = "BLOG CINEMA"
-SITE_TAGLINE = "Analisi critica da una parte, quello che resta addosso dall'altra."
+SITE_NAME = "EDOARDO FURLAN"
+SITE_TAGLINE = "Cinema, libri, cene con delitto e altri appunti."
 CATEGORIES = ["Nuove Uscite", "Cult", "Riscoperte"]
+
+# Contatti (inserisci la tua email reale qui sotto)
+CONTACT_NAME = "Edoardo Furlan"
+CONTACT_EMAIL = "edofurlan02@gmail.com"
 
 # Commenti (Cusdis): imposta ENABLE_COMMENTS = True e inserisci il tuo App ID quando vuoi attivarli
 ENABLE_COMMENTS = False
@@ -95,8 +101,32 @@ def split_sections(body: str) -> tuple[str, str]:
     return "\n".join(classic_lines).strip(), "\n".join(emotional_lines).strip()
 
 
+def split_named_sections(body: str) -> dict[str, str]:
+    """Divide il corpo per intestazioni di secondo livello (## Titolo)."""
+    sections: dict[str, list[str]] = {}
+    current = "intro"
+    sections[current] = []
+
+    for line in body.splitlines():
+        if line.strip().startswith("## "):
+            current = line.strip()[3:].strip().lower()
+            sections.setdefault(current, [])
+            continue
+        sections.setdefault(current, []).append(line)
+
+    return {k: "\n".join(v).strip() for k, v in sections.items()}
+
+
+def format_inline(text: str) -> str:
+    """Escape HTML e formattazione inline (**bold**, *italic*)."""
+    escaped = html.escape(text)
+    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"\*(.+?)\*", r"<em>\1</em>", escaped)
+    return escaped
+
+
 def md_to_html(text: str) -> str:
-    """Converte Markdown essenziale (paragrafi, grassetto, corsivo, citazioni) in HTML sicuro."""
+    """Converte Markdown essenziale (titoli ###, liste, citazioni, paragrafi) in HTML sicuro."""
     if not text.strip():
         return "<p><em>Sezione in lavorazione.</em></p>"
 
@@ -108,18 +138,24 @@ def md_to_html(text: str) -> str:
         if not lines:
             continue
 
+        if len(lines) == 1 and lines[0].startswith("### "):
+            rendered.append(f"<h3>{format_inline(lines[0][4:].strip())}</h3>")
+            continue
+
+        if all(ln.startswith("- ") for ln in lines):
+            items = "".join(f"<li>{format_inline(ln[2:].strip())}</li>" for ln in lines)
+            rendered.append(f"<ul>{items}</ul>")
+            continue
+
         is_quote = all(ln.startswith(">") for ln in lines)
         clean_lines = [ln.lstrip(">").strip() for ln in lines] if is_quote else lines
         joined = " ".join(clean_lines)
-        escaped = html.escape(joined)
-
-        escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-        escaped = re.sub(r"\*(.+?)\*", r"<em>\1</em>", escaped)
+        formatted = format_inline(joined)
 
         if is_quote:
-            rendered.append(f"<blockquote><p>{escaped}</p></blockquote>")
+            rendered.append(f"<blockquote><p>{formatted}</p></blockquote>")
         else:
-            rendered.append(f"<p>{escaped}</p>")
+            rendered.append(f"<p>{formatted}</p>")
 
     return "\n".join(rendered)
 
@@ -196,16 +232,16 @@ def layout(
     title: str,
     content: str,
     active_nav: str,
-    total_reviews: int,
+    footer_note: str,
     base_prefix: str = "",
 ) -> str:
     """Template HTML principale."""
     nav_items = [
-        ("index", f"{base_prefix}index.html", "Indice"),
-        ("archivio", f"{base_prefix}archivio.html", "Archivio"),
-        ("saghe", f"{base_prefix}saghe.html", "Saghe"),
-        ("temi", f"{base_prefix}temi.html", "Percorsi Tematici"),
-        ("metodo", f"{base_prefix}metodo.html", "Metodo di Voto"),
+        ("home", f"{base_prefix}index.html", "Home"),
+        ("cinema", f"{base_prefix}cinema.html", "Cinema"),
+        ("cene", f"{base_prefix}cene-con-delitto.html", "Cene con Delitto"),
+        ("libri", f"{base_prefix}libri.html", "Libri"),
+        ("contatti", f"{base_prefix}contatti.html", "Contatti"),
     ]
     nav_html = "\n".join(
         f'<a href="{href}" class="{"active" if key == active_nav else ""}">{label}</a>'
@@ -242,13 +278,29 @@ def layout(
 
     <footer class="site-footer">
       <span>{SITE_NAME}</span>
-      <span>{total_reviews} recensioni in archivio</span>
+      <span>{html.escape(footer_note)}</span>
     </footer>
   </div>
   <script src="{base_prefix}app.js"></script>
 </body>
 </html>
 """
+
+
+def cinema_subnav(active_sub: str, base_prefix: str = "") -> str:
+    """Sotto-navigazione per le pagine dedicate al Cinema."""
+    items = [
+        ("indice", f"{base_prefix}cinema.html", "Indice Cinema"),
+        ("archivio", f"{base_prefix}archivio.html", "Archivio"),
+        ("saghe", f"{base_prefix}saghe.html", "Saghe"),
+        ("temi", f"{base_prefix}temi.html", "Percorsi Tematici"),
+        ("metodo", f"{base_prefix}metodo.html", "Metodo di Voto"),
+    ]
+    links = "\n".join(
+        f'<a href="{href}" class="{"active" if key == active_sub else ""}">{label}</a>'
+        for key, href, label in items
+    )
+    return f'<nav class="subnav" aria-label="Sezioni Cinema">{links}</nav>'
 
 
 def normalize_category(raw_cat: str) -> str:
@@ -325,7 +377,6 @@ def load_sagas(reviews: list[dict]) -> dict[str, dict]:
     """Aggrega automaticamente le recensioni per saga e carica eventuali testi da content/sagas/*.md."""
     sagas: dict[str, dict] = {}
 
-    # 1. Raggruppa i film che dichiarano una saga nel frontmatter
     for rev in reviews:
         s_slug = rev["saga_slug"]
         if not s_slug:
@@ -342,7 +393,6 @@ def load_sagas(reviews: list[dict]) -> dict[str, dict]:
             }
         sagas[s_slug]["films"].append(rev)
 
-    # 2. Arricchisce con i file dedicati in content/sagas/<slug>.md (se presenti)
     if SAGAS_DIR.exists():
         for md_file in sorted(SAGAS_DIR.glob("*.md")):
             s_slug = slugify(md_file.stem)
@@ -365,8 +415,7 @@ def load_sagas(reviews: list[dict]) -> dict[str, dict]:
             if body.strip():
                 entry["body_html"] = md_to_html(body)
 
-    # 3. Ordina i film per saga_order e calcola voto medio aggregato
-    for s_slug, saga in sagas.items():
+    for saga in sagas.values():
         saga["films"].sort(key=lambda f: (f["saga_order"], f["year"], f["title"]))
         if saga["films"]:
             avg = sum(f["rating"] for f in saga["films"]) / len(saga["films"])
@@ -374,21 +423,156 @@ def load_sagas(reviews: list[dict]) -> dict[str, dict]:
         else:
             saga["avg_rating"] = 0.0
 
-        # Aggiorna il nome visualizzato sui singoli film se definito nel file saga
         for f in saga["films"]:
             f["saga_title"] = saga["title"]
 
     return sagas
 
 
-def build_index(reviews: list[dict]) -> str:
-    """Costruisce la home page."""
+def load_books() -> list[dict]:
+    """Carica eventuali recensioni di libri da content/books/*.md."""
+    books: list[dict] = []
+    if not BOOKS_DIR.exists():
+        return books
+
+    for md_file in sorted(BOOKS_DIR.glob("*.md")):
+        raw = md_file.read_text(encoding="utf-8")
+        meta, body = parse_frontmatter(raw)
+        classic_md, emotional_md = split_sections(body)
+        try:
+            rating = snap_quarter(float(meta.get("rating", "0")))
+        except ValueError:
+            rating = 0.0
+
+        books.append(
+            {
+                "slug": md_file.stem,
+                "title": meta.get("title", md_file.stem),
+                "author": meta.get("author", "Autore"),
+                "year": meta.get("year", "—"),
+                "rating": rating,
+                "date": meta.get("date", "2026-01-01"),
+                "verdict": meta.get("verdict", ""),
+                "classic_html": md_to_html(classic_md),
+                "emotional_html": md_to_html(emotional_md),
+            }
+        )
+
+    books.sort(key=lambda b: (b["date"], b["slug"]), reverse=True)
+    return books
+
+
+def load_dinners() -> list[dict]:
+    """Carica le cene con delitto da content/dinners/*.md."""
+    dinners: list[dict] = []
+    if not DINNERS_DIR.exists():
+        return dinners
+
+    for md_file in sorted(DINNERS_DIR.glob("*.md")):
+        raw = md_file.read_text(encoding="utf-8")
+        meta, body = parse_frontmatter(raw)
+        sections = split_named_sections(body)
+        dinners.append(
+            {
+                "slug": md_file.stem,
+                "title": meta.get("title", md_file.stem),
+                "author": meta.get("author", CONTACT_NAME),
+                "year": meta.get("year", "2025"),
+                "setting": meta.get("setting", "—"),
+                "players": meta.get("players", "—"),
+                "structure": meta.get("structure", "—"),
+                "preview_pdf": meta.get("preview_pdf", "").strip(),
+                "verdict": meta.get("verdict", ""),
+                "description_html": md_to_html(sections.get("descrizione", "")),
+                "preview_html": md_to_html(sections.get("anteprima", "")),
+            }
+        )
+    return dinners
+
+
+def build_landing(
+    reviews: list[dict],
+    sagas: dict[str, dict],
+    dinners: list[dict],
+    books: list[dict],
+) -> str:
+    """Costruisce la Landing Page (index.html) da cui l'utente sceglie cosa esplorare."""
+    latest_film = reviews[0]["title"] if reviews else "Archivio film"
+    latest_dinner = dinners[0]["title"] if dinners else "Copioni disponibili"
+    books_status = (
+        f"{len(books)} RECENSIONI" if books else "PROSSIMAMENTE"
+    )
+
+    content = f"""
+<section class="landing-intro">
+  <h2>Archivio personale</h2>
+  <p>
+    Uno spazio diviso per temi: recensioni di cinema e saghe, copioni per organizzare cene con delitto a casa,
+    appunti sui libri e contatti diretti.
+  </p>
+</section>
+
+<section class="landing-grid">
+  <article class="landing-card">
+    <div>
+      <span class="tag tag--accent">{len(reviews)} FILM · {len(sagas)} SAGHE</span>
+      <h3><a href="cinema.html">Cinema</a></h3>
+      <p>
+        Recensioni divise tra analisi critica e lettura emotiva, con scala a 10 stelle in quarti,
+        archivio filtrabile e raccolte dedicate alle saghe. Ultima scheda: <strong>{html.escape(latest_film)}</strong>.
+      </p>
+    </div>
+    <a class="btn" href="cinema.html">Entra nella sezione Cinema →</a>
+  </article>
+
+  <article class="landing-card">
+    <div>
+      <span class="tag tag--accent">{len(dinners)} COPIONE PRONTO</span>
+      <h3><a href="cene-con-delitto.html">Cene con Delitto</a></h3>
+      <p>
+        Script completi che ho scritto e giocato dal vivo con gli amici, pronti per essere replicati a casa tua.
+        Disponibile anteprima di <strong>{html.escape(latest_dinner)}</strong>.
+      </p>
+    </div>
+    <a class="btn" href="cene-con-delitto.html">Vai alle Cene con Delitto →</a>
+  </article>
+
+  <article class="landing-card">
+    <div>
+      <span class="tag">{books_status}</span>
+      <h3><a href="libri.html">Libri</a></h3>
+      <p>
+        Spazio dedicato alle letture, con lo stesso approccio tra analisi del testo e impressioni personali.
+      </p>
+    </div>
+    <a class="btn btn--ghost" href="libri.html">Apri sezione Libri →</a>
+  </article>
+
+  <article class="landing-card">
+    <div>
+      <span class="tag">DIRETTO</span>
+      <h3><a href="contatti.html">Contatti</a></h3>
+      <p>
+        Per scrivermi, confrontarci su un film o richiedere gratuitamente il PDF completo
+        della cena con delitto con tutte le indicazioni per organizzarla.
+      </p>
+    </div>
+    <a class="btn btn--ghost" href="contatti.html">Vai ai Contatti →</a>
+  </article>
+</section>
+"""
+    return layout("Home", content, "home", "Cinema · Libri · Cene con Delitto")
+
+
+def build_cinema_index(reviews: list[dict]) -> str:
+    """Costruisce la pagina principale della sezione Cinema (cinema.html)."""
+    sub = cinema_subnav("indice")
     if not reviews:
         return layout(
-            "Home",
-            '<div class="page-content"><h1>Nessuna recensione</h1><p>Aggiungi file .md in content/reviews/.</p></div>',
-            "index",
-            0,
+            "Cinema",
+            sub + '<div class="page-content"><h1>Nessuna recensione</h1><p>Aggiungi file .md in content/reviews/.</p></div>',
+            "cinema",
+            "0 recensioni cinema",
         )
 
     feat = reviews[0]
@@ -458,7 +642,7 @@ def build_index(reviews: list[dict]) -> str:
 <div class="review-list">
   <div class="review-row review-row--head">
     <span>ID</span>
-    <span>Film & Verdetto</span>
+    <span>Film &amp; Verdetto</span>
     <span>Regia / Anno</span>
     <span>Categoria</span>
     <span>Voto</span>
@@ -466,11 +650,12 @@ def build_index(reviews: list[dict]) -> str:
   {"".join(rows_html)}
 </div>
 """
-    return layout("Indice", featured_html + list_section, "index", len(reviews))
+    return layout("Cinema", sub + featured_html + list_section, "cinema", f"{len(reviews)} recensioni cinema")
 
 
 def build_review_page(rev: dict, reviews: list[dict]) -> str:
     """Costruisce la pagina della singola recensione con Analisi + Cosa resta."""
+    sub = cinema_subnav("indice", base_prefix="../")
     themes_html = "".join(f'<span class="tag">{html.escape(t)}</span>' for t in rev["themes"])
 
     if rev["spoiler_emotional"]:
@@ -503,9 +688,10 @@ def build_review_page(rev: dict, reviews: list[dict]) -> str:
 """
 
     body = f"""
+{sub}
 <div class="section-bar">
   <span>{html.escape(rev["category"])}</span>
-  <a href="../index.html">← TORNA ALL'INDICE</a>
+  <a href="../cinema.html">← TORNA A CINEMA</a>
 </div>
 
 <section class="review-hero">
@@ -562,11 +748,12 @@ def build_review_page(rev: dict, reviews: list[dict]) -> str:
 </section>
 {render_comments(f'review-{rev["slug"]}', rev["title"])}
 """
-    return layout(rev["title"], body, "index", len(reviews), base_prefix="../")
+    return layout(rev["title"], body, "cinema", f"{len(reviews)} recensioni cinema", base_prefix="../")
 
 
 def build_archive(reviews: list[dict]) -> str:
     """Costruisce la pagina archivio con le 3 categorie ufficiali e filtri client-side."""
+    sub = cinema_subnav("archivio")
     cat_options = "\n".join(
         f'<option value="{html.escape(c)}">{html.escape(c)}</option>' for c in CATEGORIES
     )
@@ -589,6 +776,7 @@ def build_archive(reviews: list[dict]) -> str:
         )
 
     content = f"""
+{sub}
 <div class="section-bar">
   <span>ARCHIVIO COMPLETO</span>
   <span data-archive-count>{len(reviews)} FILM</span>
@@ -631,13 +819,15 @@ def build_archive(reviews: list[dict]) -> str:
   {"".join(rows_html)}
 </div>
 """
-    return layout("Archivio", content, "archivio", len(reviews))
+    return layout("Archivio Cinema", content, "cinema", f"{len(reviews)} recensioni cinema")
 
 
 def build_sagas_index(sagas: dict[str, dict], reviews: list[dict]) -> str:
     """Costruisce la pagina indice delle Saghe."""
+    sub = cinema_subnav("saghe")
     if not sagas:
-        content = """
+        content = f"""
+{sub}
 <div class="section-bar">
   <span>SAGHE</span>
   <span>0 SAGHE</span>
@@ -647,7 +837,7 @@ def build_sagas_index(sagas: dict[str, dict], reviews: list[dict]) -> str:
   <p>Aggiungi <code>saga: nome-saga</code> nel frontmatter delle recensioni per raggrupparle qui.</p>
 </div>
 """
-        return layout("Saghe", content, "saghe", len(reviews))
+        return layout("Saghe", content, "cinema", f"{len(reviews)} recensioni cinema")
 
     cards = []
     for s_slug in sorted(sagas.keys(), key=lambda k: sagas[k]["title"]):
@@ -671,6 +861,7 @@ def build_sagas_index(sagas: dict[str, dict], reviews: list[dict]) -> str:
         )
 
     content = f"""
+{sub}
 <div class="section-bar">
   <span>SAGHE COMPLETE</span>
   <span>{len(sagas)} SAGHE</span>
@@ -679,11 +870,12 @@ def build_sagas_index(sagas: dict[str, dict], reviews: list[dict]) -> str:
   {"".join(cards)}
 </div>
 """
-    return layout("Saghe", content, "saghe", len(reviews))
+    return layout("Saghe", content, "cinema", f"{len(reviews)} recensioni cinema")
 
 
 def build_saga_page(saga: dict, reviews: list[dict]) -> str:
-    """Costruisce la pagina aggregata della singola saga con commento generale e lista capitoli."""
+    """Costruisce la pagina aggregata della singola saga."""
+    sub = cinema_subnav("saghe", base_prefix="../")
     verdict_html = (
         f'<div class="verdict-box">{html.escape(saga["verdict"])}</div>'
         if saga["verdict"]
@@ -714,6 +906,7 @@ def build_saga_page(saga: dict, reviews: list[dict]) -> str:
         )
 
     content = f"""
+{sub}
 <div class="section-bar">
   <span>SAGA // {len(saga["films"])} CAPITOLI</span>
   <a href="../saghe.html">← TUTTE LE SAGHE</a>
@@ -752,11 +945,12 @@ def build_saga_page(saga: dict, reviews: list[dict]) -> str:
 </div>
 {render_comments(f'saga-{saga["slug"]}', saga["title"])}
 """
-    return layout(saga["title"], content, "saghe", len(reviews), base_prefix="../")
+    return layout(saga["title"], content, "cinema", f"{len(reviews)} recensioni cinema", base_prefix="../")
 
 
 def build_themes(reviews: list[dict]) -> str:
     """Raggruppa i film per percorsi tematici emotivi."""
+    sub = cinema_subnav("temi")
     by_theme: dict[str, list[dict]] = {}
     for r in reviews:
         for t in r["themes"]:
@@ -777,6 +971,7 @@ def build_themes(reviews: list[dict]) -> str:
         )
 
     content = f"""
+{sub}
 <div class="section-bar">
   <span>PERCORSI TEMATICI</span>
   <span>{len(by_theme)} TEMI ATTIVI</span>
@@ -785,19 +980,21 @@ def build_themes(reviews: list[dict]) -> str:
   {"".join(cards)}
 </div>
 """
-    return layout("Percorsi Tematici", content, "temi", len(reviews))
+    return layout("Percorsi Tematici", content, "cinema", f"{len(reviews)} recensioni cinema")
 
 
 def build_method(reviews: list[dict]) -> str:
     """Pagina metodo di voto."""
-    content = """
+    sub = cinema_subnav("metodo")
+    content = f"""
+{sub}
 <div class="section-bar">
   <span>MANIFESTO &amp; SCALA DI VALUTAZIONE</span>
 </div>
 <div class="page-content">
   <h1>Come leggo i film e come voto</h1>
   <p>
-    Ogni scheda di <strong>BLOG CINEMA</strong> è divisa in due parti distinte perché guardare un film
+    Ogni scheda è divisa in due parti distinte perché guardare un film
     non è mai un atto solo tecnico né solo emotivo.
   </p>
   <p>
@@ -830,7 +1027,167 @@ def build_method(reviews: list[dict]) -> str:
   </table>
 </div>
 """
-    return layout("Metodo di Voto", content, "metodo", len(reviews))
+    return layout("Metodo di Voto", content, "cinema", f"{len(reviews)} recensioni cinema")
+
+
+def build_dinners_page(dinners: list[dict]) -> str:
+    """Costruisce la pagina dedicata alle Cene con Delitto con anteprima limitata."""
+    if not dinners:
+        content = """
+<div class="section-bar"><span>CENE CON DELITTO</span></div>
+<div class="page-content">
+  <h1>Nessun copione ancora pubblicato</h1>
+  <p>Aggiungi file .md in <code>content/dinners/</code>.</p>
+</div>
+"""
+        return layout("Cene con Delitto", content, "cene", "Cene con Delitto")
+
+    blocks = []
+    for d in dinners:
+        pdf_embed = ""
+        if d["preview_pdf"]:
+            pdf_embed = f'<iframe class="pdf-embed" src="{html.escape(d["preview_pdf"])}" title="Anteprima PDF {html.escape(d["title"])}"></iframe>'
+
+        blocks.append(
+            f"""
+<section class="review-hero">
+  <div class="meta-line">
+    <span class="tag tag--accent">COPIONE GRATUITO</span>
+    <span class="tag">{html.escape(d["year"])}</span>
+  </div>
+  <h1 class="review-hero-title">{html.escape(d["title"])}</h1>
+  <p class="featured-director">Scritto da {html.escape(d["author"])}</p>
+</section>
+
+<section class="review-specs">
+  <div class="spec-cell">
+    <span class="spec-label">Ambientazione</span>
+    <span class="spec-val">{html.escape(d["setting"])}</span>
+  </div>
+  <div class="spec-cell">
+    <span class="spec-label">Giocatori</span>
+    <span class="spec-val">{html.escape(d["players"])}</span>
+  </div>
+  <div class="spec-cell">
+    <span class="spec-label">Struttura</span>
+    <span class="spec-val">{html.escape(d["structure"])}</span>
+  </div>
+</section>
+
+<div class="page-content">
+  <div class="verdict-box">{html.escape(d["verdict"])}</div>
+  <div class="prose" style="margin-top:1.5rem;">
+    {d["description_html"]}
+  </div>
+
+  <div class="preview-box">
+    <div class="preview-box-head">
+      <span>Anteprima copione (prime pagine — senza spoiler)</span>
+      <span>Pagine 1–2</span>
+    </div>
+    {pdf_embed}
+    <div class="preview-box-body prose">
+      {d["preview_html"]}
+    </div>
+    <div class="preview-box-gate">
+      <div>
+        <strong>Fine dell'anteprima pubblica.</strong><br />
+        <span>Il PDF completo è gratuito: scrivimi per riceverlo insieme alle istruzioni su come organizzare la serata.</span>
+      </div>
+      <a class="btn" href="contatti.html">Richiedi il PDF completo →</a>
+    </div>
+  </div>
+</div>
+"""
+        )
+
+    return layout("Cene con Delitto", "\n".join(blocks), "cene", f"{len(dinners)} copione disponibile")
+
+
+def build_books_page(books: list[dict]) -> str:
+    """Costruisce la sezione Libri (pronta per recensioni in content/books/*.md)."""
+    if not books:
+        content = """
+<div class="section-bar">
+  <span>LIBRI</span>
+  <span>SEZIONE IN PREPARAZIONE</span>
+</div>
+<div class="page-content">
+  <h1>Appunti di lettura</h1>
+  <p>
+    Questa sezione ospiterà le recensioni dei libri, seguendo la stessa divisione tra analisi e
+    impressioni personali usata per il cinema.
+  </p>
+  <p>
+    I primi titoli arriveranno presto. Nel frattempo puoi esplorare la sezione
+    <a href="cinema.html" style="text-decoration:underline;">Cinema</a> o i copioni per
+    <a href="cene-con-delitto.html" style="text-decoration:underline;">Cene con Delitto</a>.
+  </p>
+</div>
+"""
+        return layout("Libri", content, "libri", "Sezione Libri")
+
+    rows = []
+    for b in books:
+        rows.append(
+            f'<article class="saga-card">'
+            f'<div>'
+            f'<span class="tag tag--accent">{html.escape(b["year"])}</span>'
+            f'<h2>{html.escape(b["title"])}</h2>'
+            f'<p class="featured-director">{html.escape(b["author"])}</p>'
+            f'</div>'
+            f'{render_stars(b["rating"])}'
+            f'<div class="verdict-box">{html.escape(b["verdict"])}</div>'
+            f'<div class="prose">{b["classic_html"]}</div>'
+            f'<div class="prose">{b["emotional_html"]}</div>'
+            f'</article>'
+        )
+
+    content = f"""
+<div class="section-bar">
+  <span>LIBRI</span>
+  <span>{len(books)} TITOLI</span>
+</div>
+<div class="sagas-grid">
+  {"".join(rows)}
+</div>
+"""
+    return layout("Libri", content, "libri", f"{len(books)} libri recensiti")
+
+
+def build_contacts_page() -> str:
+    """Costruisce la pagina Contatti con nome, cognome, email e richiesta PDF cena con delitto."""
+    subject = "Richiesta PDF Cena con Delitto - Il Testamento di Alistair Blackwood"
+    mailto_href = f"mailto:{html.escape(CONTACT_EMAIL)}?subject={html.escape(subject)}"
+
+    content = f"""
+<div class="section-bar">
+  <span>CONTATTI</span>
+</div>
+<div class="page-content">
+  <h1>Scrivimi</h1>
+  <p>
+    Se vuoi organizzare una cena con delitto a casa tua e vuoi ricevere il PDF completo con tutti i personaggi,
+    gli indizi e le istruzioni per gestire la serata, oppure se vuoi semplicemente scambiare due parole su un film o un libro,
+    puoi contattarmi direttamente qui sotto.
+  </p>
+
+  <div class="contact-box">
+    <div class="contact-row">
+      <span class="spec-label" style="margin:0;">Nome e Cognome</span>
+      <span class="spec-val">{html.escape(CONTACT_NAME)}</span>
+    </div>
+    <div class="contact-row">
+      <span class="spec-label" style="margin:0;">Email</span>
+      <span class="spec-val"><a href="mailto:{html.escape(CONTACT_EMAIL)}">{html.escape(CONTACT_EMAIL)}</a></span>
+    </div>
+    <div style="margin-top:0.5rem;">
+      <a class="btn" href="{mailto_href}">Richiedi il PDF completo via email →</a>
+    </div>
+  </div>
+</div>
+"""
+    return layout("Contatti", content, "contatti", CONTACT_NAME)
 
 
 def build() -> None:
@@ -839,18 +1196,25 @@ def build() -> None:
     (DIST_DIR / "recensioni").mkdir(parents=True, exist_ok=True)
     (DIST_DIR / "saghe").mkdir(parents=True, exist_ok=True)
 
-    for asset in STATIC_DIR.iterdir():
-        if asset.is_file():
-            shutil.copy2(asset, DIST_DIR / asset.name)
+    if STATIC_DIR.exists():
+        shutil.copytree(STATIC_DIR, DIST_DIR, dirs_exist_ok=True)
 
     reviews = load_reviews()
     sagas = load_sagas(reviews)
+    books = load_books()
+    dinners = load_dinners()
 
-    (DIST_DIR / "index.html").write_text(build_index(reviews), encoding="utf-8")
+    (DIST_DIR / "index.html").write_text(
+        build_landing(reviews, sagas, dinners, books), encoding="utf-8"
+    )
+    (DIST_DIR / "cinema.html").write_text(build_cinema_index(reviews), encoding="utf-8")
     (DIST_DIR / "archivio.html").write_text(build_archive(reviews), encoding="utf-8")
     (DIST_DIR / "saghe.html").write_text(build_sagas_index(sagas, reviews), encoding="utf-8")
     (DIST_DIR / "temi.html").write_text(build_themes(reviews), encoding="utf-8")
     (DIST_DIR / "metodo.html").write_text(build_method(reviews), encoding="utf-8")
+    (DIST_DIR / "cene-con-delitto.html").write_text(build_dinners_page(dinners), encoding="utf-8")
+    (DIST_DIR / "libri.html").write_text(build_books_page(books), encoding="utf-8")
+    (DIST_DIR / "contatti.html").write_text(build_contacts_page(), encoding="utf-8")
 
     for rev in reviews:
         out_path = DIST_DIR / "recensioni" / f'{rev["slug"]}.html'
@@ -860,7 +1224,10 @@ def build() -> None:
         out_path = DIST_DIR / "saghe" / f"{s_slug}.html"
         out_path.write_text(build_saga_page(saga, reviews), encoding="utf-8")
 
-    print(f"Generato BLOG CINEMA in {DIST_DIR} ({len(reviews)} recensioni, {len(sagas)} saghe).")
+    print(
+        f"Generato {SITE_NAME} in {DIST_DIR} "
+        f"({len(reviews)} film, {len(sagas)} saghe, {len(dinners)} cene, {len(books)} libri)."
+    )
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 ---
-title: Paris, Texas
-original_title: Paris, Texas
-director: Wim Wenders
-year: 1984
+title: Spiderman - Brand New Day
+original_title: Spiderman - Brand New Day
+director: 
+year: 2026
 duration: 145 min
 country: Germania Ovest / Francia
 rating: 9.25
