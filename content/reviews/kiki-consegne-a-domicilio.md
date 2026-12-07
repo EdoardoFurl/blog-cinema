@@ -11,7 +11,7 @@ themes: Crescita, Avventura, Indipendenza
 where_to_watch: Netflix / Apple Tv
 date: 2026-12-04
 verdict: Un classico Ghibli su crescita ed indipendenza.
-spoiler_emotional: true
+spoiler_emotional: false
 ---
 
 ## Analisi
