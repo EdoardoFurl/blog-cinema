@@ -6,7 +6,7 @@ year: 1989
 duration: 103 min
 country: Japan
 rating: 8.25
-category: Cult
+category: Riscoperte
 themes: Crescita, Avventura, Indipendenza
 where_to_watch: Netflix / Apple Tv
 date: 2026-12-04

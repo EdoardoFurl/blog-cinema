@@ -527,7 +527,7 @@ def build_landing(
 
   <article class="landing-card">
     <div>
-      <span class="tag tag--accent">{len(dinners)} COPIONE PRONTO</span>
+      <span class="tag tag--accent">{len(dinners)} {"COPIONE PRONTO" if len(dinners) == 1 else "COPIONI PRONTI"}</span>
       <h3><a href="cene-con-delitto.html">Cene con Delitto</a></h3>
       <p>
         Script completi che ho scritto e giocato dal vivo con gli amici, pronti per essere replicati a casa tua.
@@ -1101,7 +1101,8 @@ def build_dinners_page(dinners: list[dict]) -> str:
 """
         )
 
-    return layout("Cene con Delitto", "\n".join(blocks), "cene", f"{len(dinners)} copione disponibile")
+    footer_note = f"{len(dinners)} {'copione disponibile' if len(dinners) == 1 else 'copioni disponibili'}"
+    return layout("Cene con Delitto", "\n".join(blocks), "cene", footer_note)
 
 
 def build_books_page(books: list[dict]) -> str:
