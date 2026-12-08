@@ -1031,7 +1031,7 @@ def build_method(reviews: list[dict]) -> str:
 
 
 def build_dinners_page(dinners: list[dict]) -> str:
-    """Costruisce la pagina dedicata alle Cene con Delitto con anteprima limitata."""
+    """Costruisce l'indice compatto delle Cene con Delitto."""
     if not dinners:
         content = """
 <div class="section-bar"><span>CENE CON DELITTO</span></div>
@@ -1042,14 +1042,48 @@ def build_dinners_page(dinners: list[dict]) -> str:
 """
         return layout("Cene con Delitto", content, "cene", "Cene con Delitto")
 
-    blocks = []
+    cards = []
     for d in dinners:
-        pdf_embed = ""
-        if d["preview_pdf"]:
-            pdf_embed = f'<iframe class="pdf-embed" src="{html.escape(d["preview_pdf"])}" title="Anteprima PDF {html.escape(d["title"])}"></iframe>'
+        cards.append(
+            f'<article class="saga-card">'
+            f'<div>'
+            f'<div class="meta-line">'
+            f'<span class="tag tag--accent">{html.escape(d["year"])}</span>'
+            f'<span class="tag">{html.escape(d["players"])}</span>'
+            f'</div>'
+            f'<h2><a href="cene/{d["slug"]}.html">{html.escape(d["title"])}</a></h2>'
+            f'<p class="featured-director">{html.escape(d["setting"])}</p>'
+            f'</div>'
+            f'<div class="verdict-box">{html.escape(d["verdict"])}</div>'
+            f'<a class="btn" href="cene/{d["slug"]}.html">Apri scheda e anteprima →</a>'
+            f'</article>'
+        )
 
-        blocks.append(
-            f"""
+    footer_note = f"{len(dinners)} {'copione disponibile' if len(dinners) == 1 else 'copioni disponibili'}"
+    content = f"""
+<div class="section-bar">
+  <span>CENE CON DELITTO</span>
+  <span>{len(dinners)} {"COPIONE" if len(dinners) == 1 else "COPIONI"}</span>
+</div>
+<div class="sagas-grid">
+  {"".join(cards)}
+</div>
+"""
+    return layout("Cene con Delitto", content, "cene", footer_note)
+
+
+def build_dinner_page(d: dict, dinners: list[dict]) -> str:
+    """Costruisce la pagina singola della Cena con Delitto con descrizione e anteprima."""
+    pdf_embed = ""
+    if d["preview_pdf"]:
+        pdf_embed = f'<iframe class="pdf-embed" src="../{html.escape(d["preview_pdf"])}" title="Anteprima PDF {html.escape(d["title"])}"></iframe>'
+
+    body = f"""
+<div class="section-bar">
+  <span>CENA CON DELITTO // {html.escape(d["year"])}</span>
+  <a href="../cene-con-delitto.html">← TUTTE LE CENE</a>
+</div>
+
 <section class="review-hero">
   <div class="meta-line">
     <span class="tag tag--accent">COPIONE GRATUITO</span>
@@ -1094,15 +1128,13 @@ def build_dinners_page(dinners: list[dict]) -> str:
         <strong>Fine dell'anteprima pubblica.</strong><br />
         <span>Il PDF completo è gratuito: scrivimi per riceverlo insieme alle istruzioni su come organizzare la serata.</span>
       </div>
-      <a class="btn" href="contatti.html">Richiedi il PDF completo →</a>
+      <a class="btn" href="../contatti.html">Richiedi il PDF completo →</a>
     </div>
   </div>
 </div>
 """
-        )
-
     footer_note = f"{len(dinners)} {'copione disponibile' if len(dinners) == 1 else 'copioni disponibili'}"
-    return layout("Cene con Delitto", "\n".join(blocks), "cene", footer_note)
+    return layout(d["title"], body, "cene", footer_note, base_prefix="../")
 
 
 def build_books_page(books: list[dict]) -> str:
@@ -1196,6 +1228,7 @@ def build() -> None:
         shutil.rmtree(DIST_DIR)
     (DIST_DIR / "recensioni").mkdir(parents=True, exist_ok=True)
     (DIST_DIR / "saghe").mkdir(parents=True, exist_ok=True)
+    (DIST_DIR / "cene").mkdir(parents=True, exist_ok=True)
 
     if STATIC_DIR.exists():
         shutil.copytree(STATIC_DIR, DIST_DIR, dirs_exist_ok=True)
@@ -1224,6 +1257,10 @@ def build() -> None:
     for s_slug, saga in sagas.items():
         out_path = DIST_DIR / "saghe" / f"{s_slug}.html"
         out_path.write_text(build_saga_page(saga, reviews), encoding="utf-8")
+
+    for d in dinners:
+        out_path = DIST_DIR / "cene" / f'{d["slug"]}.html'
+        out_path.write_text(build_dinner_page(d, dinners), encoding="utf-8")
 
     print(
         f"Generato {SITE_NAME} in {DIST_DIR} "
